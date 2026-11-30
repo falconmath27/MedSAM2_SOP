@@ -1,0 +1,13 @@
+{
+  "patient": "train_040",
+  "manifest": "data/manifests/patients.json",
+  "template": "data/ADSv1.3/data/template/JHU_SS_b0_ss_padding.nii.gz",
+  "atlas": "data/ADSv1.3/data/template/AspectsAtlas_padding.nii.gz",
+  "lookup": "data/ADSv1.3/data/template/Aspects_Lookup_Volume_df.csv",
+  "output": "outputs/aspects_registration",
+  "seed": 42,
+  "threads": 2,
+  "aff_iterations": [1000, 500, 250, 100],
+  "syn_iterations": [60, 40, 20],
+  "nonlinear": true
+}

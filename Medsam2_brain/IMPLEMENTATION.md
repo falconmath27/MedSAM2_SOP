@@ -1,5 +1,9 @@
 # 3D Anatomical Brain Segmentation with MedSAM2
 
+> Superseded scope, 2026-11-13: the active experiment is single-patient JHU ASPECTS
+> atlas-based registration, without MedSAM2. See [ASPECTS_REGISTRATION.md](ASPECTS_REGISTRATION.md).
+> The earlier plan below records the Harvard-Oxford experiment, not the current target.
+
 Updated: 2026-10-30
 
 ## Objective and scope

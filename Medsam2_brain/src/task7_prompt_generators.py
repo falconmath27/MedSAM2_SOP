@@ -393,6 +393,17 @@ def ensure_on_original_grid(path: Path, ct, strict_tol: float = 0.015):
     return img
 
 
+def register_template(fixed, moving, transform_prefix, method='Affine', **settings):
+    """Shared template-to-patient registration for Harvard and JHU atlases."""
+    import ants
+    return ants.registration(
+        fixed=fixed, moving=moving, type_of_transform=method,
+        outprefix=str(transform_prefix), aff_metric='mattes', aff_sampling=32,
+        aff_random_sampling_rate=0.3, syn_metric='mattes', syn_sampling=32,
+        **settings,
+    )
+
+
 def run_patient(patient: dict, mni_path: Path, atlas_path: Path, output_root: Path,
                 args) -> tuple[Path, dict]:
     import ants
@@ -418,12 +429,8 @@ def run_patient(patient: dict, mni_path: Path, atlas_path: Path, output_root: Pa
         if float(np.std(fixed.numpy())) < 1e-5:
             raise ValueError('CT preprocessing produced nearly constant image')
         transform_prefix = str(stage/'transforms'/'mni_to_ct_')
-        reg = ants.registration(
-            fixed=fixed, moving=moving, type_of_transform=args.registration,
-            outprefix=transform_prefix, aff_metric='mattes', aff_sampling=32,
-            aff_random_sampling_rate=0.3, syn_metric='mattes', syn_sampling=32,
-            verbose=args.verbose,
-        )
+        reg = register_template(fixed, moving, transform_prefix,
+                                args.registration, verbose=args.verbose)
         if not reg.get('fwdtransforms'):
             raise RuntimeError('ANTs registration returned no forward transforms')
         print(f'[{pid}] Warping atlas labels to ORIGINAL CT grid ...', flush=True)

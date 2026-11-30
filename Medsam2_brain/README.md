@@ -1,4 +1,24 @@
-# 3D Anatomical Brain Segmentation with MedSAM2
+# Brain CT anatomical parcellation
+
+## Current experiment: JHU ASPECTS registration (2026-11-13)
+
+The current single-patient experiment transfers the Johns Hopkins ADS 3D ASPECTS
+atlas into CT space using registration only. It does not run MedSAM2, YOLO,
+lesion detection, training, or scoring. See [ASPECTS_REGISTRATION.md](ASPECTS_REGISTRATION.md)
+for the verified label mapping, reproduction command, results, and limitations.
+
+Batch support is now available: run
+`.venv\Scripts\python.exe scripts/run_aspects_single_case.py --all` for all manifest
+patients. Add `--dry-run` to check input paths first. The batch keeps separate
+patient results and a summary of failures and quality flags.
+
+A short explanation for presenting the implementation is in
+[PROFESSOR_WALKTHROUGH.md](PROFESSOR_WALKTHROUGH.md).
+
+The earlier 12-region Harvard-Oxford/MedSAM2 work below is retained as historical
+context. Its atlas and model outputs are not ASPECTS segmentations.
+
+## Earlier experiment
 
 Primary working folder: `Medsam2_brain`. Current task-wise plan: [IMPLEMENTATION.md](IMPLEMENTATION.md).
 Source reference: [Refer.md](Refer.md). Current scope is 12-region anatomical segmentation;
