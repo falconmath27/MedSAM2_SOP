@@ -1,11 +1,12 @@
 # Brain CT anatomical parcellation
 
-## Current experiment: JHU ASPECTS registration (2026-11-13)
+## Current workflow
 
-The current single-patient experiment transfers the Johns Hopkins ADS 3D ASPECTS
-atlas into CT space using registration only. It does not run MedSAM2, YOLO,
-lesion detection, training, or scoring. See [ASPECTS_REGISTRATION.md](ASPECTS_REGISTRATION.md)
-for the verified label mapping, reproduction command, results, and limitations.
+The [root README](../README.md) walks through setup, registration, tensor input,
+and scoring an aligned infarct mask. The registration stage transfers the Johns
+Hopkins ADS 3D ASPECTS atlas to the CT grid. See
+[ASPECTS_REGISTRATION.md](ASPECTS_REGISTRATION.md) for the label mapping,
+registration settings, and example results.
 
 Batch support is now available: run
 `.venv\Scripts\python.exe scripts/run_aspects_single_case.py --all` for all manifest
