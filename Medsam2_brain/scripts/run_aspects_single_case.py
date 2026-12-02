@@ -1,6 +1,5 @@
 """JHU ASPECTS registration for one patient or all manifest patients."""
 import argparse
-import csv
 import json
 import os
 from pathlib import Path
@@ -8,10 +7,12 @@ import sys
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'src'))
-from task7_prompt_generators import (
-    load_ct, preprocess_ct_for_registration, preprocess_t1_for_registration,
-    register_template, ensure_on_original_grid, read_manifest, select_patients, sha256,
+sys.path.insert(0, str(ROOT.parent))
+from Medsam2_brain.src.aspects_segmentation import (
+    aspects_labels, prepare_jhu_registration, verify_atlas, warp_jhu_labels,
+)
+from Medsam2_brain.src.task7_prompt_generators import (
+    load_ct, register_template, ensure_on_original_grid, read_manifest, select_patients, sha256,
 )
 import nibabel as nib
 import numpy as np
@@ -36,27 +37,6 @@ def metadata(path):
             'affine_RAS': im.affine.tolist(), 'orientation': ''.join(nib.aff2axcodes(im.affine)),
             'dtype': str(im.get_data_dtype()),
             'intensity_min_p01_median_p99_max': np.percentile(a, [0, 1, 50, 99, 100]).tolist()}
-
-
-def verify_atlas(template, atlas, lookup):
-    t, a = nib.load(template), nib.load(atlas)
-    if t.shape != a.shape or not np.allclose(t.affine, a.affine, atol=1e-5):
-        raise ValueError('JHU template and atlas grids differ')
-    values = np.asarray(a.dataobj)
-    if not np.array_equal(np.unique(values), np.arange(22)):
-        raise ValueError('Unexpected ADS atlas labels; inspect lookup before proceeding')
-    with lookup.open(newline='') as f:
-        rows = list(csv.reader(f))
-    names, counts = rows[0], np.asarray(rows[1], float)
-    measured = np.bincount(values.astype(int).ravel(), minlength=22)[1:]
-    if len(names) != 21 or names[-1] != 'brain' or not np.array_equal(counts, measured):
-        raise ValueError('ADS lookup volumes do not match atlas IDs 1..21')
-    for rid in range(1, 21, 2):
-        left = nib.affines.apply_affine(a.affine, np.argwhere(values == rid).mean(0))
-        right = nib.affines.apply_affine(a.affine, np.argwhere(values == rid+1).mean(0))
-        if not names[rid-1].endswith('_L') or not names[rid].endswith('_R') or left[0] >= right[0]:
-            raise ValueError('Atlas hemisphere/lookup disagreement')
-    return names, measured.tolist()
 
 
 def canonical(image):
@@ -137,7 +117,8 @@ def run_patient(patient, config, paths, names, source_counts, out):
               'template': metadata(paths['template']), 'atlas': metadata(paths['atlas']),
               'lookup': str(paths['lookup']), 'lookup_sha256': sha256(paths['lookup']),
               'code_sha256': {str(p.relative_to(ROOT)): sha256(p) for p in
-                              [Path(__file__), ROOT/'src/task7_prompt_generators.py']},
+                              [Path(__file__), ROOT/'src/task7_prompt_generators.py',
+                               ROOT/'src/aspects_segmentation.py']},
               'labels': {str(i+1): name for i, name in enumerate(names)},
               'source_voxels': source_counts,
               'mapping_evidence': 'ADS get_category_features indexes ID i+1; CSV column volumes match every ID exactly.',
@@ -151,9 +132,8 @@ def run_patient(patient, config, paths, names, source_counts, out):
               'runs': {}}
     write_json(out/'registration_report.json', report)
     print(f'Output: {out}', flush=True)
-    ca, ta, aa = [ants.image_read(str(p)) for p in [ct_path, paths['template'], paths['atlas']]]
-    fixed = ca.new_image_like(preprocess_ct_for_registration(ca.numpy()))
-    moving = ta.new_image_like(preprocess_t1_for_registration(ta.numpy()))
+    ca = ants.image_read(str(ct_path))
+    fixed, moving, aa = prepare_jhu_registration(ca, paths['template'], paths['atlas'])
     template = nib.load(paths['template'])
     affine_transforms = None
     for method in ['affine', 'nonlinear'] if config['nonlinear'] else ['affine']:
@@ -167,20 +147,14 @@ def run_patient(patient, config, paths, names, source_counts, out):
                                 'Affine' if method == 'affine' else 'SyNOnly', **settings)
         if method == 'affine':
             affine_transforms = reg['fwdtransforms']
-        for path in reg['fwdtransforms']:
-            if not Path(path).is_file() or Path(path).stat().st_size == 0:
-                raise ValueError('Missing/empty registration transform')
-        full = ants.apply_transforms(fixed=ca, moving=aa, transformlist=reg['fwdtransforms'],
-                                     interpolator='genericLabel')
+        full = warp_jhu_labels(ca, aa, reg['fwdtransforms'])
         full_path = dest/'full_atlas_on_ct.nii.gz'
         ants.image_write(full, str(full_path))
         image = ensure_on_original_grid(full_path, ct)
         raw = np.asarray(image.dataobj)
-        if not np.isfinite(raw).all() or not np.array_equal(raw, np.rint(raw)) or not set(np.unique(raw)) <= set(range(22)):
-            raise ValueError('Invalid transformed label values')
+        values = aspects_labels(raw)
         header = ct.header.copy(); header.set_data_dtype(np.uint8); header.set_slope_inter(1, 0)
         nib.save(nib.Nifti1Image(raw.astype(np.uint8), ct.affine, header), full_path)
-        values = np.where(raw == 21, 0, raw).astype(np.uint8)
         seg_path = dest/'aspects_on_ct.nii.gz'
         nib.save(nib.Nifti1Image(values, ct.affine, header), seg_path)
         saved = ensure_on_original_grid(seg_path, ct, strict_tol=1e-5)

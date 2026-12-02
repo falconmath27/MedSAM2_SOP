@@ -1,5 +1,28 @@
 # JHU ASPECTS registration
 
+## CT tensor input
+
+From the repository root, call `segment_aspects` with a 3D PyTorch tensor of
+CT Hounsfield units in `(X, Y, Z)` voxel order and its 4×4 voxel-to-RAS affine
+in millimetres. For a CT already loaded with NiBabel:
+
+```python
+import numpy as np
+import torch
+from Medsam2_brain.src.aspects_segmentation import segment_aspects
+
+ct_tensor = torch.from_numpy(ct_image.get_fdata(dtype=np.float32))
+mask = segment_aspects(ct_tensor, ct_image.affine)
+```
+
+The function uses the configured JHU atlas and affine registration and returns a
+`torch.int64` mask with the shape, axis order, and device of `ct_tensor`. A
+`(512, 512, 40)` CT returns a `(512, 512, 40)` mask. The default keeps JHU IDs
+`1–20` across both hemispheres, suitable for `score_tensors` with an aligned
+binary infarct tensor. Use `hemisphere="left"` or `hemisphere="right"` for a
+single-side mask with IDs `1–10` in the table order below (`C, L, IC, I, M1,
+M2, M3, M6, M5, M4`). Background is `0` in each mode.
+
 ## Run
 
 From `Medsam2_brain`:
